@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app">ZeroView</string>
+  <style name="T" parent="android:Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@color/pozadi</item>
+    <item name="android:statusBarColor">@color/pozadi</item>
+    <item name="android:navigationBarColor">@color/pozadi</item>
+    <item name="android:windowAnimationStyle">@null</item>
+  </style>
+  <color name="pozadi">#18181a</color>
+</resources>

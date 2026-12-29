@@ -1,0 +1,63 @@
+[package]
+name = "zeroview"
+version = "1.0.0"
+edition = "2021"
+description = "Prohlížeč obrázků"
+license = "MIT"
+
+[lib]
+name = "zeroview"
+path = "src/lib.rs"
+
+[[bin]]
+name = "zeroview"
+path = "src/main.rs"
+required-features = ["desktop"]
+
+[[bin]]
+name = "zvsetup"
+path = "src/setup.rs"
+required-features = ["setup"]
+
+[[bin]]
+name = "zvdec"
+path = "src/zvdec.rs"
+
+[features]
+default = []
+desktop = ["dep:winit", "dep:softbuffer", "dep:ureq", "dep:ed25519-dalek", "dep:sha2", "dep:serde_json", "dep:libloading", "dep:windows-sys", "dep:libc"]
+setup = ["desktop"]
+heif-static = []
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["bmp", "exr", "ff", "gif", "hdr", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp", "rayon"] }
+zune-jpeg = "0.5"
+resvg = "0.51"
+jxl-oxide = { version = "0.12", features = ["moxcms"] }
+hayro-jpeg2000 = "0.6"
+dds = "*"
+moxcms = "0.9"
+fast_image_resize = { version = "6", features = ["rayon", "only_u8x4"] }
+flate2 = "1"
+rayon = "1"
+bytemuck = "1"
+memchr = "2"
+winit = { version = "0.30", optional = true }
+softbuffer = { version = "0.4", optional = true }
+ureq = { version = "3", default-features = false, features = ["rustls", "rustls-webpki-roots", "platform-verifier"], optional = true }
+ed25519-dalek = { version = "3", optional = true }
+sha2 = { version = "0.11", optional = true }
+serde_json = { version = "1", optional = true }
+libloading = { version = "0.9", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { version = "0.2", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", optional = true, features = ["Win32_Foundation", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_Com"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true

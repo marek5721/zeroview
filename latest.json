@@ -1,0 +1,22 @@
+{
+ "version": "1.0.0",
+ "notes": "První verze.",
+ "windows": {
+  "file": "ZeroView-windows-1.0.0.zvu",
+  "sha256": "334d68b3144c4a0198b4e6f4e6fa0be20c531f8ab94b449e7fe7399458d75c1b",
+  "size": 8753425,
+  "sig": "21414809c23e3be4037ec9ad34b130176c0ca8d3e3fe02af69a69c2fed426eca1934686c8ac163eb270e2202c1e09722b01cce0ed875f8b0426cba86b5e0780a"
+ },
+ "linux": {
+  "file": "ZeroView-linux-1.0.0.zvu",
+  "sha256": "ab8fb236589ce4c64a0466d34b348a4574e42ac086ab37f06a12a8263c4112c5",
+  "size": 9010779,
+  "sig": "4a20e59a037404e93ec5512fbecfb036f2347edefef93d427298dfeba5008432e7976a145926771dce66fd3a5e5b2bead2725d3ea6e1360730aeb106bddf090e"
+ },
+ "android": {
+  "file": "ZeroView-Android-1.0.0.apk",
+  "code": 10000,
+  "sha256": "bb5da25f609a22ee44e39b59e6dcd2d490328570ee8ecf72f8cf46e0efacadda",
+  "size": 5145262
+ }
+}

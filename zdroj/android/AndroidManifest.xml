@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cz.zeroview" android:versionCode="@CODE@" android:versionName="@VERSION@">
+  <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34"/>
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+  <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
+  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+  <application android:label="@string/app" android:icon="@mipmap/ikona" android:theme="@style/T" android:allowBackup="false" android:hardwareAccelerated="true" android:largeHeap="true" android:extractNativeLibs="true">
+    <activity android:name=".Main" android:exported="true" android:launchMode="singleTop" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+      <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="content" android:mimeType="image/*"/><data android:scheme="file" android:mimeType="image/*"/></intent-filter>
+      <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/>
+        <data android:scheme="content" android:host="*" android:mimeType="application/octet-stream" android:pathPattern=".*\\.jxl"/>
+        <data android:pathPattern=".*\\.cr3"/><data android:pathPattern=".*\\.psd"/><data android:pathPattern=".*\\.heic"/><data android:pathPattern=".*\\.avif"/><data android:pathPattern=".*\\.dds"/><data android:pathPattern=".*\\.qoi"/></intent-filter>
+      <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="image/*"/></intent-filter>
+    </activity>
+    <receiver android:name=".Installed" android:exported="false"/>
+  </application>
+</manifest>

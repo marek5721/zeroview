@@ -1,0 +1,65 @@
+package cz.zeroview;
+
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInstaller;
+import android.os.Build;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
+
+/** Nová verze z GitHubu. Cizí soubor Android sám odmítne – musí být podepsaný stejným klíčem jako ta nainstalovaná. */
+final class Updater {
+  private static final String BASE = "https://raw.githubusercontent.com/marek5721/zeroview/main/";
+  private static final long EVERY = 4 * 3600 * 1000L, DAY = 24 * 3600 * 1000L, MAX = 90L << 20;
+
+  private static SharedPreferences mem(Context c) { return c.getSharedPreferences("aktualizace", 0); }
+  private static HttpURLConnection open(String u) throws IOException {
+    HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection(); c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setUseCaches(false); c.setInstanceFollowRedirects(false);
+    if (c.getResponseCode() != 200) { c.disconnect(); throw new IOException("HTTP"); } return c;
+  }
+  /** Stažený a zkontrolovaný soubor s novou verzí, nebo null. */
+  static File check(Context c) throws Exception {
+    File f = new File(c.getCacheDir(), "nova.apk"); int code = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode; long now = System.currentTimeMillis();
+    if (f.exists()) { if (mem(c).getInt("mam", 0) > code) return f; f.delete(); }
+    if (Math.abs(now - mem(c).getLong("kontrola", 0)) < EVERY) return null; mem(c).edit().putLong("kontrola", now).apply();
+    HttpURLConnection h = open(BASE + "latest.json"); InputStream i = h.getInputStream(); ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[65536]; int n;
+    while ((n = i.read(b)) > 0) { o.write(b, 0, n); if (o.size() > 100000) throw new IOException("velikost"); } h.disconnect();
+    JSONObject j = new JSONObject(new String(o.toByteArray(), "UTF-8")).getJSONObject("android"); String name = j.getString("file"), sha = j.getString("sha256"); long size = j.getLong("size");
+    if (j.getInt("code") <= code || size > MAX || !name.matches("[A-Za-z0-9][A-Za-z0-9._-]*") || sha.length() != 64) return null;
+    File part = new File(c.getCacheDir(), "nova.part"); h = open(BASE + name); MessageDigest d = MessageDigest.getInstance("SHA-256"); long got = 0;
+    try { i = h.getInputStream(); FileOutputStream w = new FileOutputStream(part); try { while ((n = i.read(b)) > 0) { got += n; if (got > size) throw new IOException("velikost"); w.write(b, 0, n); d.update(b, 0, n); } } finally { w.close(); }
+      StringBuilder s = new StringBuilder(); for (byte x : d.digest()) s.append(String.format("%02x", x)); if (got != size || !s.toString().equalsIgnoreCase(sha)) throw new IOException("poškozené");
+      if (!part.renameTo(f)) return null; mem(c).edit().putInt("mam", j.getInt("code")).apply(); return f;
+    } finally { h.disconnect(); part.delete(); }
+  }
+  static boolean mayAsk(Context c) { long now = System.currentTimeMillis(); if (now - mem(c).getLong("dotaz", 0) < DAY) return false; mem(c).edit().putLong("dotaz", now).apply(); return true; }
+  /** Od Androidu 12 smí aplikace aktualizovat sama sebe bez ptaní, pokud už se jednou aktualizovala vlastními silami. */
+  @SuppressWarnings("deprecation") static boolean silent(Context c) { try { return Build.VERSION.SDK_INT >= 31 && !mem(c).getBoolean("ptat", false) && c.getPackageName().equals(c.getPackageManager().getInstallerPackageName(c.getPackageName())); } catch (Exception e) { return false; } }
+
+  static void install(final Context x, final File f, final boolean quiet) {
+    final Context c = x.getApplicationContext();
+    new Thread() { @Override public void run() {
+      PackageInstaller.Session s = null;
+      try {
+        PackageInstaller pi = c.getPackageManager().getPackageInstaller(); PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL); p.setAppPackageName(c.getPackageName()); p.setSize(f.length());
+        if (Build.VERSION.SDK_INT >= 31) try { p.getClass().getMethod("setRequireUserAction", int.class).invoke(p, 2); } catch (Exception ignored) { }
+        int id = pi.createSession(p); s = pi.openSession(id); OutputStream o = s.openWrite("zeroview", 0, f.length()); InputStream i = new FileInputStream(f); byte[] b = new byte[65536]; int n; while ((n = i.read(b)) > 0) o.write(b, 0, n); s.fsync(o); o.close(); i.close();
+        Intent back = new Intent(c, Installed.class).putExtra("tise", quiet); int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? 0x02000000 /* MUTABLE */ : 0);
+        s.commit(PendingIntent.getBroadcast(c, id, back, fl).getIntentSender());
+      } catch (Exception e) { if (s != null) s.abandon(); }
+    } }.start();
+  }
+}
