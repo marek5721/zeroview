@@ -30,19 +30,20 @@ final class Updater {
     HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection(); c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setUseCaches(false); c.setInstanceFollowRedirects(false);
     if (c.getResponseCode() != 200) { c.disconnect(); throw new IOException("HTTP"); } return c;
   }
-  /** Stažený a zkontrolovaný soubor s novou verzí, nebo null. */
-  static File check(Context c) throws Exception {
-    File f = new File(c.getCacheDir(), "nova.apk"); int code = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode; long now = System.currentTimeMillis();
-    if (f.exists()) { if (mem(c).getInt("mam", 0) > code) return f; f.delete(); }
-    if (Math.abs(now - mem(c).getLong("kontrola", 0)) < EVERY) return null; mem(c).edit().putLong("kontrola", now).apply();
+  interface Progress { void at(String version, int percent); }
+  /** Stažený a zkontrolovaný soubor s novou verzí, nebo null, když nic nového není. now = hned, bez ohledu na čas poslední kontroly. */
+  static synchronized File check(Context c, boolean now, Progress p) throws Exception {
+    File f = new File(c.getCacheDir(), "nova.apk"); int code = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode, have = f.exists() ? mem(c).getInt("mam", 0) : 0; long time = System.currentTimeMillis();
+    if (have <= code) { f.delete(); have = 0; }
+    if (!now) { if (have > 0) return f; if (Math.abs(time - mem(c).getLong("kontrola", 0)) < EVERY) return null; }
     HttpURLConnection h = open(BASE + "latest.json"); InputStream i = h.getInputStream(); ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[65536]; int n;
-    while ((n = i.read(b)) > 0) { o.write(b, 0, n); if (o.size() > 100000) throw new IOException("velikost"); } h.disconnect();
-    JSONObject j = new JSONObject(new String(o.toByteArray(), "UTF-8")).getJSONObject("android"); String name = j.getString("file"), sha = j.getString("sha256"); long size = j.getLong("size");
-    if (j.getInt("code") <= code || size > MAX || !name.matches("[A-Za-z0-9][A-Za-z0-9._-]*") || sha.length() != 64) return null;
-    File part = new File(c.getCacheDir(), "nova.part"); h = open(BASE + name); MessageDigest d = MessageDigest.getInstance("SHA-256"); long got = 0;
-    try { i = h.getInputStream(); FileOutputStream w = new FileOutputStream(part); try { while ((n = i.read(b)) > 0) { got += n; if (got > size) throw new IOException("velikost"); w.write(b, 0, n); d.update(b, 0, n); } } finally { w.close(); }
+    while ((n = i.read(b)) > 0) { o.write(b, 0, n); if (o.size() > 100000) throw new IOException("velikost"); } h.disconnect(); mem(c).edit().putLong("kontrola", time).apply();
+    JSONObject j = new JSONObject(new String(o.toByteArray(), "UTF-8")).getJSONObject("android"); String name = j.getString("file"), sha = j.getString("sha256"), version = j.optString("version"); long size = j.getLong("size"); int fresh = j.getInt("code");
+    if (fresh <= code || size > MAX || !name.matches("[A-Za-z0-9][A-Za-z0-9._-]*") || sha.length() != 64) return null; if (fresh == have) return f;
+    File part = new File(c.getCacheDir(), "nova.part"); h = open(BASE + name); MessageDigest d = MessageDigest.getInstance("SHA-256"); long got = 0; int last = -1;
+    try { i = h.getInputStream(); FileOutputStream w = new FileOutputStream(part); try { while ((n = i.read(b)) > 0) { got += n; if (got > size) throw new IOException("velikost"); w.write(b, 0, n); d.update(b, 0, n); int k = (int) (got * 100 / size); if (p != null && k != last) p.at(version, last = k); } } finally { w.close(); }
       StringBuilder s = new StringBuilder(); for (byte x : d.digest()) s.append(String.format("%02x", x)); if (got != size || !s.toString().equalsIgnoreCase(sha)) throw new IOException("poškozené");
-      if (!part.renameTo(f)) return null; mem(c).edit().putInt("mam", j.getInt("code")).apply(); return f;
+      f.delete(); if (!part.renameTo(f)) throw new IOException("uložení"); mem(c).edit().putInt("mam", fresh).apply(); return f;
     } finally { h.disconnect(); part.delete(); }
   }
   static boolean mayAsk(Context c) { long now = System.currentTimeMillis(); if (now - mem(c).getLong("dotaz", 0) < DAY) return false; mem(c).edit().putLong("dotaz", now).apply(); return true; }

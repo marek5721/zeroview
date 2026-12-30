@@ -26,7 +26,7 @@ import java.util.List;
 public final class Gallery extends Base implements Row.Tap {
   private static final int WHITE = 0xfff2f2f4, GREY = 0xff8c8c94, ACCENT = 0xffff7a59;
   private float dp; private Library lib; private boolean reading, again; private int tab; private Library.Album album; private long wantAlbum;
-  private LinearLayout top, bar, empty, acts; private final LinkedHashMap<String, Folder.Item> picked = new LinkedHashMap<String, Folder.Item>(); private TextView title, sub, back, tPhotos, tAlbums, note, button; private final ListView[] lists = new ListView[3]; private final Lines[] data = {new Lines(), new Lines(), new Lines()};
+  private LinearLayout top, bar, empty, acts; private final LinkedHashMap<String, Folder.Item> picked = new LinkedHashMap<String, Folder.Item>(); private TextView title, sub, back, tPhotos, tAlbums, note, button; private Gear gear; private final ListView[] lists = new ListView[3]; private final Lines[] data = {new Lines(), new Lines(), new Lines()};
 
   // ---- stavba obrazovky
   private TextView label(float size, int color, boolean strong) { TextView t = new TextView(this); t.setTextSize(size); t.setTextColor(color); t.setSingleLine(true); t.setEllipsize(android.text.TextUtils.TruncateAt.END); if (strong) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); return t; }
@@ -36,7 +36,8 @@ public final class Gallery extends Base implements Row.Tap {
     super.onCreate(b); dp = getResources().getDisplayMetrics().density; if (b != null) { tab = b.getInt("z"); wantAlbum = b.getLong("a"); }
     LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL); top.setPadding((int) (16 * dp), 0, (int) (16 * dp), 0);
     back = label(30, ACCENT, false); back.setText("‹"); back.setContentDescription("Zpět"); back.setGravity(Gravity.CENTER); back.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { onBackPressed(); } }); top.addView(back, new LinearLayout.LayoutParams((int) (40 * dp), (int) (56 * dp)));
-    title = label(24, WHITE, true); top.addView(title, new LinearLayout.LayoutParams(0, -2, 1)); sub = label(14, GREY, false); top.addView(sub); col.addView(top, new LinearLayout.LayoutParams(-1, (int) (60 * dp)));
+    title = label(24, WHITE, true); top.addView(title, new LinearLayout.LayoutParams(0, -2, 1)); sub = label(14, GREY, false); top.addView(sub);
+    gear = new Gear(this); gear.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { settings(); } }); LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams((int) (48 * dp), (int) (56 * dp)); gp.rightMargin = (int) (-10 * dp); top.addView(gear, gp); col.addView(top, new LinearLayout.LayoutParams(-1, (int) (60 * dp)));
     FrameLayout mid = new FrameLayout(this); col.addView(mid, new LinearLayout.LayoutParams(-1, 0, 1));
     for (int i = 0; i < 3; i++) {
       ListView l = new ListView(this); l.setDivider(null); l.setSelector(new android.graphics.drawable.ColorDrawable(0)); l.setClipToPadding(false); l.setPadding(0, 0, 0, (int) (84 * dp)); l.setVerticalScrollBarEnabled(false); l.setAdapter(data[i]); if (i != 1) l.setFastScrollEnabled(true); lists[i] = l; mid.addView(l, new FrameLayout.LayoutParams(-1, -1));
@@ -56,6 +57,7 @@ public final class Gallery extends Base implements Row.Tap {
     empty.setVisibility(!ok || none ? View.VISIBLE : View.GONE); note.setText(ok ? "Zatím tu nejsou žádné fotky." : "Aby galerie mohla ukázat fotky, potřebuje k nim přístup."); button.setVisibility(ok ? View.GONE : View.VISIBLE);
     boolean sel = !picked.isEmpty(); acts.setVisibility(sel ? View.VISIBLE : View.GONE);
     bar.setVisibility(ok && album == null && !sel ? View.VISIBLE : View.GONE); back.setText(sel ? "×" : "‹"); back.setContentDescription(sel ? "Zrušit výběr" : "Zpět"); back.setVisibility(album != null || sel ? View.VISIBLE : View.GONE); title.setText(sel ? "Vybráno " + picked.size() : album != null ? album.name : tab == 0 ? "Fotky" : "Alba");
+    gear.setVisibility(tab == 1 && album == null && !sel ? View.VISIBLE : View.GONE);
     sub.setText(!ok || lib == null || sel ? "" : album != null ? Library.count(album.items.size(), album.video) : tab == 0 ? Library.count(lib.photos.size(), false) : "");
     tPhotos.setBackground(tab == 0 ? pill(ACCENT) : null); tPhotos.setTextColor(tab == 0 ? 0xff18181a : WHITE); tAlbums.setBackground(tab == 1 ? pill(ACCENT) : null); tAlbums.setTextColor(tab == 1 ? 0xff18181a : WHITE);
     int pad = (int) (26 * dp); tPhotos.setPadding(pad, 0, pad, 0); tAlbums.setPadding(pad, 0, pad, 0);

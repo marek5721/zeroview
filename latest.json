@@ -14,11 +14,11 @@
   "sig": "4a20e59a037404e93ec5512fbecfb036f2347edefef93d427298dfeba5008432e7976a145926771dce66fd3a5e5b2bead2725d3ea6e1360730aeb106bddf090e"
  },
  "android": {
-  "version": "1.1.1",
-  "notes": "Plynulé přejíždění mezi fotkami.",
-  "file": "ZeroView-Android-1.1.1.apk",
-  "code": 10101,
-  "sha256": "c91477b2e1909f88fa17f404c8b187c20c59001f41f34edcfea793cf9c1f62b6",
+  "version": "1.1.2",
+  "notes": "Ozubené kolečko v Albech: kontrola aktualizací na klepnutí.",
+  "file": "ZeroView-Android-1.1.2.apk",
+  "code": 10102,
+  "sha256": "e27c444d9cf54c0f02c01359b9657da4e294610d0ad0c9babf8a8e116b11c95f",
   "size": 5169838
  }
 }

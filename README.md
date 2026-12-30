@@ -6,7 +6,7 @@ Rychlý prohlížeč obrázků. Dvojklik na obrázek a je vidět, nic víc.
 |---|---|
 | Windows 10 a 11 (64bit) | [ZeroView-instalace.exe](https://github.com/marek5721/zeroview/raw/main/ZeroView-instalace.exe) |
 | Linux – Debian 11+, Ubuntu 22.04+ (64bit) | [ZeroView-Linux.deb](https://github.com/marek5721/zeroview/raw/main/ZeroView-Linux.deb) |
-| Android 7 a novější (64bit) | [ZeroView-Android-1.1.1.apk](https://github.com/marek5721/zeroview/raw/main/ZeroView-Android-1.1.1.apk) |
+| Android 7 a novější (64bit) | [ZeroView-Android-1.1.2.apk](https://github.com/marek5721/zeroview/raw/main/ZeroView-Android-1.1.2.apk) |
 
 Otevře JPG, PNG, GIF, BMP, WebP, HEIC, AVIF, SVG, TIFF, ICO, JPEG XL, JPEG 2000, PSD, TGA, EXR, HDR, DDS, QOI, PNM, PCX a náhledy v RAW fotkách (CR2, CR3, NEF, ARW, DNG, RAF…).
 

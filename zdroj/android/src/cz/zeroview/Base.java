@@ -36,11 +36,31 @@ abstract class Base extends Activity {
   /** Až když je na obrazovce, co uživatel chtěl. */
   void later() {
     if (checked) return; checked = true;
-    new Thread() { @Override public void run() { try { Thread.sleep(1500); final File f = Updater.check(getApplicationContext()); if (f != null) runOnUiThread(new Runnable() { @Override public void run() { update = f; offer(); } }); } catch (Exception ignored) { } } }.start();
+    new Thread() { @Override public void run() { try { Thread.sleep(1500); final File f = Updater.check(getApplicationContext(), false, null); if (f != null) runOnUiThread(new Runnable() { @Override public void run() { update = f; offer(); } }); } catch (Exception ignored) { } } }.start();
   }
   private void offer() {
     if (isFinishing() || Updater.silent(this) || asked || !Updater.mayAsk(this)) return; asked = true; // když to jde bez ptaní, stačí počkat na odchod z aplikace
     new AlertDialog.Builder(this).setMessage("Je tu nová verze ZeroView.").setNegativeButton("Později", null).setPositiveButton("Nainstalovat", new DialogInterface.OnClickListener() { @Override public void onClick(DialogInterface d, int w) { File f = update; update = null; if (f != null) Updater.install(Base.this, f, false); } }).show();
+  }
+  /** Okénko z ozubeného kolečka: verze a kontrola aktualizací hned teď. */
+  void settings() {
+    final float dp = getResources().getDisplayMetrics().density; String v = ""; try { v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
+    LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); int p = (int) (24 * dp); l.setPadding(p, (int) (10 * dp), p, (int) (6 * dp));
+    final TextView state = new TextView(this); state.setTextSize(15); state.setTextColor(0xffb0b0b8); state.setText("Máš verzi " + v + "."); l.addView(state);
+    final TextView go = new TextView(this); go.setText("Zkontrolovat aktualizace"); go.setTextSize(16); go.setTextColor(0xff18181a); go.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); go.setGravity(Gravity.CENTER); go.setBackground(pill(0xffff7a59)); LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(-1, (int) (46 * dp)); q.topMargin = (int) (18 * dp); l.addView(go, q);
+    final AlertDialog d = new AlertDialog.Builder(this).setTitle("Nastavení").setView(l).setNegativeButton("Zavřít", null).show(); final String mine = v;
+    go.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) { go.setEnabled(false); go.setAlpha(0.45f); state.setText("Kontroluji…");
+      new Thread() { @Override public void run() {
+        File f = null; String t = "Máš nejnovější verzi " + mine + "."; final String[] fresh = {""};
+        try { f = Updater.check(getApplicationContext(), true, new Updater.Progress() { @Override public void at(final String n, final int k) { fresh[0] = n; runOnUiThread(new Runnable() { @Override public void run() { state.setText("Stahuji verzi " + n + "… " + k + " %"); } }); } }); }
+        catch (java.net.UnknownHostException e) { t = "Nejde se připojit k internetu."; } catch (Exception e) { t = "Kontrola se nepovedla, zkus to za chvíli znovu."; }
+        final File file = f; final String text = t;
+        runOnUiThread(new Runnable() { @Override public void run() {
+          if (isDestroyed()) return; go.setEnabled(true); go.setAlpha(1); if (file == null) { state.setText(text); return; }
+          update = null; asked = true; if (!d.isShowing()) { update = file; asked = false; offer(); return; } // okénko mezitím zavřel → jen nabídnout
+          state.setText("Nová verze je stažená, potvrď instalaci."); go.setText("Nainstalovat"); Updater.install(Base.this, file, false); go.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View y) { if (file.exists()) Updater.install(Base.this, file, false); else d.dismiss(); } });
+        } });
+      } }.start(); } });
   }
   @Override protected void onStart() { super.onStart(); open++; }
   @Override protected void onStop() { super.onStop(); if (--open <= 0 && update != null && Updater.silent(this)) { File f = update; update = null; Updater.install(this, f, true); } }
