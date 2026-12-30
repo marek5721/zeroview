@@ -25,9 +25,11 @@ final class Decoder extends Thread {
     void failed(Decoder d, String text);
   }
   private final Context ctx; private final Uri uri; private final String ext; private final Sink sink;
-  private volatile boolean stop; private volatile Process proc; private boolean paused;
+  private volatile boolean stop; private volatile Process proc; private boolean paused; private int small;
 
   Decoder(Context c, Uri u, String ext, Sink s) { ctx = c.getApplicationContext(); uri = u; this.ext = ext; sink = s; setDaemon(true); }
+  /** Stačí malý náhled. */
+  void small(int side) { small = side; }
   void end() { stop = true; Process p = proc; if (p != null) p.destroy(); synchronized (this) { paused = false; notifyAll(); } interrupt(); }
   synchronized void pause(boolean on) { paused = on; notifyAll(); }
   private synchronized void breathe() throws InterruptedException { while (paused && !stop) wait(); }
@@ -49,7 +51,7 @@ final class Decoder extends Thread {
     boolean big = Build.VERSION.SDK_INT >= 28;
     final Process p;
     try {
-      p = new ProcessBuilder(new File(ctx.getApplicationInfo().nativeLibraryDir, "libzvdec.so").getPath(), "-", ext, big ? "8192" : "4096", big ? "20000000" : "12000000").start();
+      p = new ProcessBuilder(new File(ctx.getApplicationInfo().nativeLibraryDir, "libzvdec.so").getPath(), "-", ext, small > 0 ? String.valueOf(small) : big ? "8192" : "4096", big ? "20000000" : "12000000").start();
     } catch (IOException e) { in.close(); throw e; }
     proc = p;
     Thread feed = new Thread() { @Override public void run() {

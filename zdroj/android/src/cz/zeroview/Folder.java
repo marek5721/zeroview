@@ -16,7 +16,11 @@ import java.util.Locale;
 
 /** Ostatní obrázky ze stejné složky – podle seznamu obrázků, který si Android vede sám. */
 final class Folder {
-  static final class Item { Uri uri; String name; }
+  static final class Item {
+    long id, bucket, time, length; String name = "", mime = ""; int turn, w, h; boolean video;
+    String key() { return (video ? "v" : "f") + id; }
+    Uri uri() { return ContentUris.withAppendedId(video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : ALL, id); }
+  }
   static final Uri ALL = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
 
   static String name(Context c, Uri u) {
@@ -44,9 +48,9 @@ final class Folder {
   static List<Item> list(Context c, Uri u, int[] at) {
     ArrayList<Item> l = new ArrayList<Item>(); ContentResolver r = c.getContentResolver(); long[] me = find(r, u); if (me == null) return l;
     Cursor q = r.query(ALL, new String[]{"_id", "_display_name"}, "bucket_id=?", new String[]{String.valueOf(me[1])}, null); if (q == null) return l;
-    try { while (q.moveToNext()) { Item i = new Item(); i.uri = ContentUris.withAppendedId(ALL, q.getLong(0)); i.name = q.getString(1) == null ? "" : q.getString(1); l.add(i); } } finally { q.close(); }
+    try { while (q.moveToNext()) { Item i = new Item(); i.id = q.getLong(0); i.name = q.getString(1) == null ? "" : q.getString(1); l.add(i); } } finally { q.close(); }
     Collections.sort(l, new Comparator<Item>() { @Override public int compare(Item a, Item b) { return natural(a.name, b.name); } });
-    for (int i = 0; i < l.size(); i++) if (ContentUris.parseId(l.get(i).uri) == me[0]) at[0] = i;
+    for (int i = 0; i < l.size(); i++) if (l.get(i).id == me[0]) at[0] = i;
     return l;
   }
   /** obrázek2 před obrázek10 */

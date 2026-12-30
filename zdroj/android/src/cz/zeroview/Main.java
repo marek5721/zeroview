@@ -1,67 +1,98 @@
 package cz.zeroview;
 
-import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.DialogInterface;
+import android.app.ActivityManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.Toast;
 
-import java.io.File;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
-public final class Main extends Activity implements Decoder.Sink, Photo.Swipe {
-  private Photo view; private Decoder dec; private Uri uri; private List<Folder.Item> list; private int at; private int wanted; private boolean checked, asked; private File update;
+/** Prohlížeč jedné fotky; seznam ostatních dostane z galerie, nebo si najde složku sám. */
+public final class Main extends Base implements Decoder.Sink, Photo.Swipe {
+  static List<Folder.Item> given; static int givenAt; static long last = -1;
+
+  private Photo view; private Decoder dec; private Uri uri; private List<Folder.Item> list; private int at, wanted; private LinearLayout bar;
+  private Decoder ahead; private Uri aheadUri; private Bitmap aheadBmp; private float aheadFull; // další fotka připravená dopředu
 
   @Override protected void onCreate(Bundle b) {
-    super.onCreate(b); view = new Photo(this, this); setContentView(view); view.requestFocus();
+    super.onCreate(b); view = new Photo(this, this); FrameLayout f = new FrameLayout(this); f.addView(view, new FrameLayout.LayoutParams(-1, -1));
+    bar = actions(new Runnable() { @Override public void run() { send(); } }, new Runnable() { @Override public void run() { if (known()) delete(Collections.singletonList(list.get(at))); } }); bar.setVisibility(View.GONE);
+    FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL); p.bottomMargin = (int) (24 * getResources().getDisplayMetrics().density); f.addView(bar, p); setContentView(f); view.requestFocus();
     if (b != null && b.getParcelable("u") != null) open((Uri) b.getParcelable("u"), null); else take(getIntent());
   }
   @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putParcelable("u", uri); }
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); take(i); }
   private void take(Intent i) {
     Uri u = i.getData(); if (u == null && Intent.ACTION_SEND.equals(i.getAction())) u = (Uri) i.getParcelableExtra(Intent.EXTRA_STREAM);
-    if (u != null) { list = null; open(u, null); } else if (uri == null) pick();
+    if (i.getBooleanExtra("galerie", false) && given != null && givenAt < given.size()) { list = new ArrayList<Folder.Item>(given); at = givenAt; given = null; open(list.get(at)); }
+    else if (u != null) { list = null; open(u, null); } else if (uri == null) finish();
   }
-  private void pick() {
-    view.say("Vyber obrázek");
-    try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), 1); } catch (Exception e) { view.say("Otevři obrázek ze správce souborů."); }
-  }
-  @Override protected void onActivityResult(int q, int r, Intent d) { if (q == 1) { if (r == RESULT_OK && d != null && d.getData() != null) { list = null; open(d.getData(), null); } else if (uri == null) finish(); } }
+  static void view(Base from, List<Folder.Item> l, int at) { given = l; givenAt = at; from.startActivity(new Intent(from, Main.class).setData(l.get(at).uri()).putExtra("galerie", true)); }
 
+  private void open(Folder.Item i) {
+    last = i.id; Uri u = i.uri();
+    if (ahead != null && u.equals(aheadUri) && aheadBmp != null) { // už je připravená
+      if (dec != null) dec.end(); dec = ahead; uri = u; Bitmap b = aheadBmp; float f = aheadFull; ahead = null; aheadBmp = null; view.show(b, f, true); dec.pause(false); prepare(); return;
+    }
+    Bitmap t = Thumbs.of(this).peek(i); if (t != null) view.preview(t, Math.max(i.w, i.h));
+    open(u, i.name);
+  }
   private void open(Uri u, String name) {
-    uri = u; if (dec != null) dec.end(); dec = new Decoder(this, u, Folder.ext(name != null ? name : Folder.name(this, u)), this); dec.start();
+    drop(); uri = u; if (dec != null) dec.end(); dec = new Decoder(this, u, Folder.ext(name != null ? name : Folder.name(this, u)), this); dec.start();
   }
-  @Override public void frame(final Decoder d, final Bitmap b, final float full, final boolean first) { runOnUiThread(new Runnable() { @Override public void run() { if (d == dec) { view.show(b, full, first); if (first) later(); } } }); }
-  @Override public void failed(final Decoder d, final String t) { runOnUiThread(new Runnable() { @Override public void run() { if (d == dec) view.say(t); } }); }
+  private void drop() { if (ahead != null) ahead.end(); ahead = null; aheadBmp = null; aheadUri = null; }
+  private int dir;
+  /** Další fotku ve směru listování načte předem, ale jen když uživatel opravdu listuje. */
+  private void prepare() {
+    if (dir == 0 || list == null || list.size() < 2 || ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).isLowRamDevice()) return;
+    Folder.Item n = list.get((at + dir + list.size()) % list.size()); if (n.uri().equals(aheadUri) && ahead != null) return;
+    drop(); aheadUri = n.uri(); ahead = new Decoder(this, aheadUri, Folder.ext(n.name), this); ahead.start();
+  }
+  @Override public void frame(final Decoder d, final Bitmap b, final float full, final boolean first) { runOnUiThread(new Runnable() { @Override public void run() {
+    if (d == dec) { view.show(b, full, first); if (first) { later(); prepare(); } }
+    else if (d == ahead && first) { d.pause(true); aheadBmp = b; aheadFull = full; }
+  } }); }
+  @Override public void failed(final Decoder d, final String t) { runOnUiThread(new Runnable() { @Override public void run() { if (d == dec) view.say(t); else if (d == ahead) drop(); } }); }
 
-  // ---- další obrázek ve složce
-  private String need() { return Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_IMAGES" : "android.permission.READ_EXTERNAL_STORAGE"; }
-  @Override public void step(int dir) {
+  // ---- klepnutí ukáže Sdílet a Smazat
+  /** Je to fotka ze seznamu v telefonu? Jen takovou jde smazat. */
+  private boolean known() { return list != null && at < list.size() && list.get(at).uri().equals(uri); }
+  @Override public void tap() {
+    // mazat jen to, co je přesně určené číslem v seznamu telefonu; podle jména by to mohla být jiná fotka
+    if (uri == null) return; if (bar.getVisibility() == View.VISIBLE) { bar.setVisibility(View.GONE); return; }
+    if (list == null && "media".equals(uri.getAuthority()) && allowed()) try { int[] i = {-1}; List<Folder.Item> l = Folder.list(this, uri, i); if (i[0] >= 0) { list = l; at = i[0]; uri = l.get(at).uri(); } } catch (Exception ignored) { }
+    bar.getChildAt(1).setVisibility(known() ? View.VISIBLE : View.GONE); bar.setVisibility(View.VISIBLE);
+  }
+  private void send() { if (known()) share(Collections.singletonList(list.get(at))); else { ArrayList<Uri> l = new ArrayList<Uri>(); l.add(uri); share(l, "image/*"); } }
+  @Override void gone(List<Folder.Item> l) {
+    if (l.isEmpty() || list == null) return; Folder.Item was = known() ? list.get(at) : null; java.util.HashSet<String> k = new java.util.HashSet<String>(); for (Folder.Item i : l) k.add(i.key());
+    boolean current = was != null && k.contains(was.key()); int before = 0; ArrayList<Folder.Item> left = new ArrayList<Folder.Item>(); for (int i = 0; i < list.size(); i++) if (!k.contains(list.get(i).key())) left.add(list.get(i)); else if (i < at) before++;
+    list = left; at -= before; drop(); if (!current) return; if (left.isEmpty()) { last = -1; finish(); return; } at = Math.min(at, left.size() - 1); open(left.get(at));
+  }
+
+  // ---- další obrázek
+  @Override public void step(int way) {
     if (uri == null) return;
-    if (checkSelfPermission(need()) != PackageManager.PERMISSION_GRANTED) { wanted = dir; requestPermissions(new String[]{need()}, 2); return; }
-    if (list == null) { int[] i = {0}; try { list = Folder.list(this, uri, i); } catch (Exception e) { list = null; } at = i[0]; }
-    if (list == null || list.size() < 2) { if (list != null && list.isEmpty()) list = null; Toast.makeText(this, "Ve složce není další obrázek.", Toast.LENGTH_SHORT).show(); return; }
-    at = (at + dir + list.size()) % list.size(); open(list.get(at).uri, list.get(at).name);
+    if (list == null) {
+      if (!allowed()) { wanted = way; requestPermissions(need(), 2); return; }
+      int[] i = {0}; try { list = Folder.list(this, uri, i); } catch (Exception e) { list = null; } at = i[0];
+    }
+    if (list == null || list.size() < 2) { if (list != null && list.isEmpty()) list = null; Toast.makeText(this, "Není tu další obrázek.", Toast.LENGTH_SHORT).show(); return; }
+    dir = way; at = (at + way + list.size()) % list.size(); open(list.get(at));
   }
   @Override public void onRequestPermissionsResult(int q, String[] p, int[] r) {
-    if (q != 2) return; if (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) step(wanted); else Toast.makeText(this, "Bez přístupu k obrázkům nejde přepínat na další.", Toast.LENGTH_LONG).show();
-  }
-
-  // ---- aktualizace, až když je obrázek vidět
-  private void later() {
-    if (checked) return; checked = true;
-    new Thread() { @Override public void run() { try { Thread.sleep(1500); final File f = Updater.check(Main.this); if (f != null) runOnUiThread(new Runnable() { @Override public void run() { update = f; offer(); } }); } catch (Exception ignored) { } } }.start();
-  }
-  private void offer() {
-    if (isFinishing() || Updater.silent(this) || asked || !Updater.mayAsk(this)) return; asked = true; // když to jde bez ptaní, stačí počkat na odchod z aplikace
-    new AlertDialog.Builder(this).setMessage("Je tu nová verze ZeroView.").setNegativeButton("Později", null).setPositiveButton("Nainstalovat", new DialogInterface.OnClickListener() { @Override public void onClick(DialogInterface d, int w) { File f = update; update = null; Updater.install(Main.this, f, false); } }).show();
+    super.onRequestPermissionsResult(q, p, r); if (q != 2) return; if (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) step(wanted); else Toast.makeText(this, "Bez přístupu k obrázkům nejde přepínat na další.", Toast.LENGTH_LONG).show();
   }
   @Override protected void onStart() { super.onStart(); if (dec != null) dec.pause(false); }
-  @Override protected void onStop() { super.onStop(); if (dec != null) dec.pause(true); if (update != null && Updater.silent(this)) { File f = update; update = null; Updater.install(this, f, true); } }
-  @Override protected void onDestroy() { if (dec != null) dec.end(); super.onDestroy(); }
+  @Override protected void onStop() { super.onStop(); if (dec != null) dec.pause(true); }
+  @Override protected void onDestroy() { if (dec != null) dec.end(); drop(); super.onDestroy(); }
 }

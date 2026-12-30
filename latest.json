@@ -14,9 +14,11 @@
   "sig": "4a20e59a037404e93ec5512fbecfb036f2347edefef93d427298dfeba5008432e7976a145926771dce66fd3a5e5b2bead2725d3ea6e1360730aeb106bddf090e"
  },
  "android": {
-  "file": "ZeroView-Android-1.0.0.apk",
-  "code": 10000,
-  "sha256": "bb5da25f609a22ee44e39b59e6dcd2d490328570ee8ecf72f8cf46e0efacadda",
-  "size": 5145262
+  "version": "1.1.0",
+  "notes": "Galerie, sdílení a mazání fotek.",
+  "file": "ZeroView-Android-1.1.0.apk",
+  "code": 10100,
+  "sha256": "2faad605dd7849f369929621de0daabb0bb7e07e1308fcde31e748eeb83e4132",
+  "size": 5165742
  }
 }

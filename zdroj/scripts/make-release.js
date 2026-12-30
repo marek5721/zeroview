@@ -6,7 +6,9 @@ const [ver, out, notes = '', ...only] = process.argv.slice(2);
 if (!/^\d+\.\d+\.\d+$/.test(ver || '')) { console.error('Chybí číslo verze.'); process.exit(1); }
 const want = (p) => !only.length || only.includes(p);
 const key = fs.readFileSync(path.join(root, 'klic', 'podpisovy-klic-SOUKROMY.pem'), 'utf8');
-const T = path.join(root, 'target'), info = { version: ver, notes }, sh = (c, a, o = {}) => execFileSync(c, a, { stdio: ['ignore', 'inherit', 'inherit'], ...o });
+// vydává-li se jen Android, zůstane v latest.json verze pro počítače, jak byla (soubor předem zkopíruj do výstupu)
+const old = path.join(out, 'latest.json'), onlyAndroid = only.length === 1 && only[0] === 'android' && fs.existsSync(old);
+const T = path.join(root, 'target'), info = onlyAndroid ? JSON.parse(fs.readFileSync(old, 'utf8')) : { version: ver, notes }, sh = (c, a, o = {}) => execFileSync(c, a, { stdio: ['ignore', 'inherit', 'inherit'], ...o });
 fs.mkdirSync(out, { recursive: true });
 const lic = path.join('/tmp', 'zv-licence.txt'); sh('python3', [path.join(__dirname, 'licence.py'), lic]);
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
@@ -43,9 +45,9 @@ if (want('linux')) {
   sh('dpkg-deb', ['--root-owner-group', '-Zxz', '-b', d, path.join(out, 'ZeroView-Linux.deb')]);
 }
 if (want('android')) {
-  const file = `ZeroView-Android-${ver}.apk`; sh('bash', [path.join(__dirname, 'build-apk.sh'), path.resolve(out, file)]);
+  const file = `ZeroView-Android-${ver}.apk`; sh('bash', [path.join(__dirname, 'build-apk.sh'), path.resolve(out, file)], { env: { ...process.env, ZV_VERSION: ver } });
   const b = fs.readFileSync(path.join(out, file)), [x, y, z] = ver.split('.').map(Number);
-  info.android = { file, code: x * 10000 + y * 100 + z, sha256: sha(b), size: b.length };
+  info.android = { version: ver, notes, file, code: x * 10000 + y * 100 + z, sha256: sha(b), size: b.length };
 }
 fs.writeFileSync(path.join(out, 'latest.json'), JSON.stringify(info, null, 1) + '\n');
 console.log(fs.readdirSync(out).map((f) => `${f}  ${(fs.statSync(path.join(out, f)).size / 1e6).toFixed(1)} MB`).join('\n'));

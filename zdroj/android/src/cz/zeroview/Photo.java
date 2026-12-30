@@ -16,8 +16,8 @@ import android.view.View;
 
 /** Obrázek přes celou plochu: dva prsty nebo kolečko přibližují, tažení posouvá, přejetí přepne na další. */
 final class Photo extends View {
-  interface Swipe { void step(int dir); }
-  private Bitmap bmp; private float full = 1, zoom = 0, cx, cy; // zoom 0 = celý obrázek
+  interface Swipe { void step(int dir); void tap(); }
+  private Bitmap bmp; private float cap = 1, full = 1, zoom = 0, cx, cy; // zoom 0 = celý obrázek
   private String note; private Swipe swipe; private boolean scaled;
   private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG); private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG); private final RectF to = new RectF();
   private final ScaleGestureDetector pinch; private final GestureDetector touch; private final float dp;
@@ -31,6 +31,7 @@ final class Photo extends View {
     });
     touch = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
       @Override public boolean onDown(MotionEvent e) { return true; }
+      @Override public boolean onSingleTapConfirmed(MotionEvent e) { swipe.tap(); return true; }
       @Override public boolean onDoubleTap(MotionEvent e) { if (bmp == null) return true; if (zoom > 0) { zoom = 0; invalidate(); } else by(2.5f, e.getX(), e.getY()); return true; }
       @Override public boolean onScroll(MotionEvent a, MotionEvent b, float dx, float dy) { if (zoom > 0 && bmp != null) { cx += dx / zoom; cy += dy / zoom; keep(); invalidate(); } return true; }
       @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
@@ -39,11 +40,13 @@ final class Photo extends View {
       }
     });
   }
-  void show(Bitmap b, float full, boolean first) { bmp = b; this.full = full; note = null; if (first) { zoom = 0; cx = b.getWidth() / 2f; cy = b.getHeight() / 2f; } invalidate(); }
+  void show(Bitmap b, float full, boolean first) { bmp = b; this.full = full; cap = 1; note = null; if (first) { zoom = 0; cx = b.getWidth() / 2f; cy = b.getHeight() / 2f; } invalidate(); }
+  /** Malý náhled ze seznamu, než se načte celá fotka; real = delší strana skutečné fotky. */
+  void preview(Bitmap b, int real) { show(b, 1, true); cap = real > 0 ? Math.max(1f, (float) real / Math.max(b.getWidth(), b.getHeight())) : 100; invalidate(); }
   void say(String s) { bmp = null; note = s; invalidate(); }
 
   /** Celý obrázek na obrazovku; malé se zvětší nejvýš na velikost v bodech displeje. */
-  private float fit() { return Math.min(Math.min((float) getWidth() / bmp.getWidth(), (float) getHeight() / bmp.getHeight()), Math.max(1, dp)); }
+  private float fit() { return Math.min(Math.min((float) getWidth() / bmp.getWidth(), (float) getHeight() / bmp.getHeight()), Math.max(1, dp) * cap); }
   private void by(float k, float x, float y) {
     if (bmp == null || getWidth() == 0) return; float f = fit(), z = zoom > 0 ? zoom : f, n = Math.min(z * k, Math.max(f * 8, 12 * full));
     float ax = cx + (x - getWidth() / 2f) / z, ay = cy + (y - getHeight() / 2f) / z;

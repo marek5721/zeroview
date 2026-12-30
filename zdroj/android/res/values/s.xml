@@ -6,6 +6,9 @@
     <item name="android:statusBarColor">@color/pozadi</item>
     <item name="android:navigationBarColor">@color/pozadi</item>
     <item name="android:windowAnimationStyle">@null</item>
+    <item name="android:colorAccent">#ff7a59</item>
+    <item name="android:colorControlActivated">#ff7a59</item>
+    <item name="android:colorControlNormal">#ff7a59</item>
   </style>
   <color name="pozadi">#18181a</color>
 </resources>
