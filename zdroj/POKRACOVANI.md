@@ -7,8 +7,8 @@ Uživatel je Marek, píše česky a tyká; odpovídej krátce a bez programátor
 4. `node scripts/make-release.js 1.0.1 vydani "Co je nového"` – vznikne vše pro kořen repozitáře včetně `latest.json`.
 5. Do `marek5721/zeroview` nahraj obsah `vydani/`, smaž soubory předchozí verze (`*-<stará>.zvu`, `*.apk`), aktualizuj odkaz na APK v `README.md` a složku `zdroj/`. GitHub drží starý `latest.json` až 5 minut.
 
-Jen Android: zkopíruj současný `latest.json` do `vydani/` a spusť `node scripts/make-release.js 1.1.1 vydani "Co je nového" android`. Android má vlastní číslo verze (naposledy 1.1.0), počítače jsou na 1.0.0.
+Jen Android: zkopíruj současný `latest.json` do `vydani/` a spusť `node scripts/make-release.js 1.1.1 vydani "Co je nového" android`. Android má vlastní číslo verze (naposledy 1.1.1), počítače jsou na 1.0.0.
 
 Kde co je: `src/decode.rs` formáty, `src/view.rs` okno, `src/update.rs` aktualizace, `src/setup.rs` instalace pro Windows, `android/` aplikace pro telefon (`Gallery` galerie, `Main` prohlížeč, `Base` mazání, sdílení a aktualizace; používá `zvdec` jako pomocný program), `native/zvheif.cc` HEIC/AVIF.
 Pozor: Wine padá v ověřování certifikátů, když chybí složka `AppData/LocalLow`; spouštěj ho přes `env -i`. `ZEROVIEW_CAS=1` vypíše dobu do zobrazení, `ZEROVIEW_URL=http://127.0.0.1:…/latest.json` přesměruje aktualizace na zkušební server.
-Nevyzkoušeno na skutečném zařízení při vydání 1.0.0: Windows, Wayland. Android 1.0.0 běží Markovi na Xiaomi s Androidem 9; galerie, mazání a sdílení z 1.1.0 před vydáním na telefonu neběžely.
+Nevyzkoušeno na skutečném zařízení při vydání 1.0.0: Windows, Wayland. Android 1.0.0 běží Markovi na Xiaomi s Androidem 9; galerie, mazání, sdílení a animace přejíždění (1.1.0 a 1.1.1) před vydáním na telefonu neběžely.

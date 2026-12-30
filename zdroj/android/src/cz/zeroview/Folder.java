@@ -47,8 +47,8 @@ final class Folder {
   }
   static List<Item> list(Context c, Uri u, int[] at) {
     ArrayList<Item> l = new ArrayList<Item>(); ContentResolver r = c.getContentResolver(); long[] me = find(r, u); if (me == null) return l;
-    Cursor q = r.query(ALL, new String[]{"_id", "_display_name"}, "bucket_id=?", new String[]{String.valueOf(me[1])}, null); if (q == null) return l;
-    try { while (q.moveToNext()) { Item i = new Item(); i.id = q.getLong(0); i.name = q.getString(1) == null ? "" : q.getString(1); l.add(i); } } finally { q.close(); }
+    Cursor q = r.query(ALL, new String[]{"_id", "_display_name", "datetaken", "date_modified", "mime_type", "width", "height", "orientation"}, "bucket_id=?", new String[]{String.valueOf(me[1])}, null); if (q == null) return l;
+    try { while (q.moveToNext()) { Item i = new Item(); i.id = q.getLong(0); i.name = q.getString(1) == null ? "" : q.getString(1); i.time = q.getLong(2) > 0 ? q.getLong(2) : q.getLong(3) * 1000; i.mime = q.isNull(4) ? "" : q.getString(4); i.w = q.getInt(5); i.h = q.getInt(6); i.turn = q.getInt(7); l.add(i); } } finally { q.close(); }
     Collections.sort(l, new Comparator<Item>() { @Override public int compare(Item a, Item b) { return natural(a.name, b.name); } });
     for (int i = 0; i < l.size(); i++) if (l.get(i).id == me[0]) at[0] = i;
     return l;
