@@ -87,6 +87,8 @@ public final class Main extends Base implements Decoder.Sink, Photo.Swipe, Thumb
   // ---- klepnutí ukáže Sdílet a Smazat
   /** Je to fotka ze seznamu v telefonu? Jen takovou jde smazat. */
   private boolean known() { return list != null && at < list.size() && list.get(at).uri().equals(uri); }
+  /** Stažení fotky dolů dělá přesně to, co tlačítko Zpět. */
+  @Override public void back() { onBackPressed(); }
   @Override public void tap() {
     // mazat jen to, co je přesně určené číslem v seznamu telefonu; podle jména by to mohla být jiná fotka
     if (uri == null) return; if (bar.getVisibility() == View.VISIBLE) { bar.setVisibility(View.GONE); return; }

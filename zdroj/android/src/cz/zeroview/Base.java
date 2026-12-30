@@ -40,7 +40,7 @@ abstract class Base extends Activity {
   }
   private void offer() {
     if (isFinishing() || Updater.silent(this) || asked || !Updater.mayAsk(this)) return; asked = true; // když to jde bez ptaní, stačí počkat na odchod z aplikace
-    new AlertDialog.Builder(this).setMessage("Je tu nová verze ZeroView.").setNegativeButton("Později", null).setPositiveButton("Nainstalovat", new DialogInterface.OnClickListener() { @Override public void onClick(DialogInterface d, int w) { File f = update; update = null; if (f != null) Updater.install(Base.this, f, false); } }).show();
+    new AlertDialog.Builder(this).setMessage("Je tu nová verze ZeroView.").setNegativeButton("Později", null).setPositiveButton("Nainstalovat", new DialogInterface.OnClickListener() { @Override public void onClick(DialogInterface d, int w) { File f = update; update = null; if (f != null && !Updater.install(Base.this, f, false)) say("Instalaci se nepodařilo otevřít. Zkus ozubené kolečko v Albech."); } }).show();
   }
   /** Okénko z ozubeného kolečka: verze a kontrola aktualizací hned teď. */
   void settings() {
@@ -48,6 +48,8 @@ abstract class Base extends Activity {
     LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); int p = (int) (24 * dp); l.setPadding(p, (int) (10 * dp), p, (int) (6 * dp));
     final TextView state = new TextView(this); state.setTextSize(15); state.setTextColor(0xffb0b0b8); state.setText("Máš verzi " + v + "."); l.addView(state);
     final TextView go = new TextView(this); go.setText("Zkontrolovat aktualizace"); go.setTextSize(16); go.setTextColor(0xff18181a); go.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); go.setGravity(Gravity.CENTER); go.setBackground(pill(0xffff7a59)); LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(-1, (int) (46 * dp)); q.topMargin = (int) (18 * dp); l.addView(go, q);
+    final TextView web = new TextView(this); web.setText("Stáhnout v prohlížeči"); web.setTextSize(15); web.setTextColor(0xffff7a59); web.setGravity(Gravity.CENTER); web.setVisibility(View.GONE); l.addView(web, new LinearLayout.LayoutParams(-1, (int) (46 * dp)));
+    web.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Updater.name(Base.this).isEmpty() ? "https://github.com/marek5721/zeroview" : Updater.PAGE + Updater.name(Base.this)))); } catch (Exception e) { say("V telefonu není prohlížeč."); } } });
     final AlertDialog d = new AlertDialog.Builder(this).setTitle("Nastavení").setView(l).setNegativeButton("Zavřít", null).show(); final String mine = v;
     go.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) { go.setEnabled(false); go.setAlpha(0.45f); state.setText("Kontroluji…");
       new Thread() { @Override public void run() {
@@ -56,9 +58,10 @@ abstract class Base extends Activity {
         catch (java.net.UnknownHostException e) { t = "Nejde se připojit k internetu."; } catch (Exception e) { t = "Kontrola se nepovedla, zkus to za chvíli znovu."; }
         final File file = f; final String text = t;
         runOnUiThread(new Runnable() { @Override public void run() {
-          if (isDestroyed()) return; go.setEnabled(true); go.setAlpha(1); if (file == null) { state.setText(text); return; }
+          if (isDestroyed()) return; go.setEnabled(true); go.setAlpha(1); if (file == null) { state.setText(text); web.setVisibility(text.startsWith("Kontrola") ? View.VISIBLE : View.GONE); return; }
           update = null; asked = true; if (!d.isShowing()) { update = file; asked = false; offer(); return; } // okénko mezitím zavřel → jen nabídnout
-          state.setText("Nová verze je stažená, potvrď instalaci."); go.setText("Nainstalovat"); Updater.install(Base.this, file, false); go.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View y) { if (file.exists()) Updater.install(Base.this, file, false); else d.dismiss(); } });
+          go.setText("Nainstalovat"); web.setVisibility(View.VISIBLE); final Runnable put = new Runnable() { @Override public void run() { state.setText(Updater.install(Base.this, file, false) ? "Nová verze je stažená, potvrď instalaci. Kdyby se instalace neotevřela, stáhni ji v prohlížeči." : "Instalaci se nepodařilo otevřít. Stáhni novou verzi v prohlížeči."); } };
+          go.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View y) { put.run(); } }); put.run();
         } });
       } }.start(); } });
   }

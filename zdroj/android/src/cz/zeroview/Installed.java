@@ -14,9 +14,9 @@ public final class Installed extends BroadcastReceiver {
     if (s == PackageInstaller.STATUS_PENDING_USER_ACTION) {
       Intent ask = (Intent) i.getParcelableExtra(Intent.EXTRA_INTENT); if (ask == null) return;
       if (i.getBooleanExtra("tise", false)) { c.getSharedPreferences("aktualizace", 0).edit().putBoolean("ptat", true).apply(); return; } // potichu to nejde → příště se zeptá
-      try { c.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
+      try { c.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { Updater.hand(c); }
     } else if (s != PackageInstaller.STATUS_FAILURE_ABORTED) {
-      if (s != PackageInstaller.STATUS_SUCCESS && !i.getBooleanExtra("tise", false)) android.widget.Toast.makeText(c, "Aktualizaci se nepodařilo nainstalovat.", android.widget.Toast.LENGTH_LONG).show();
+      if (s != PackageInstaller.STATUS_SUCCESS) { if (i.getBooleanExtra("tise", false)) c.getSharedPreferences("aktualizace", 0).edit().putBoolean("ptat", true).apply(); else Updater.hand(c); return; } // zkusit to přes instalátor telefonu
       new File(c.getCacheDir(), "nova.apk").delete();
     }
   }

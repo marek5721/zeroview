@@ -21,6 +21,7 @@
         <data android:pathPattern=".*\\.cr3"/><data android:pathPattern=".*\\.psd"/><data android:pathPattern=".*\\.heic"/><data android:pathPattern=".*\\.avif"/><data android:pathPattern=".*\\.dds"/><data android:pathPattern=".*\\.qoi"/></intent-filter>
       <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="image/*"/></intent-filter>
     </activity>
+    <provider android:name=".ApkProvider" android:authorities="cz.zeroview.apk" android:exported="false" android:grantUriPermissions="true"/>
     <receiver android:name=".Installed" android:exported="false"/>
   </application>
 </manifest>

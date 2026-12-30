@@ -39,6 +39,7 @@ final class Updater {
     HttpURLConnection h = open(BASE + "latest.json"); InputStream i = h.getInputStream(); ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[65536]; int n;
     while ((n = i.read(b)) > 0) { o.write(b, 0, n); if (o.size() > 100000) throw new IOException("velikost"); } h.disconnect(); mem(c).edit().putLong("kontrola", time).apply();
     JSONObject j = new JSONObject(new String(o.toByteArray(), "UTF-8")).getJSONObject("android"); String name = j.getString("file"), sha = j.getString("sha256"), version = j.optString("version"); long size = j.getLong("size"); int fresh = j.getInt("code");
+    if (name.matches("[A-Za-z0-9][A-Za-z0-9._-]*")) mem(c).edit().putString("soubor", name).apply();
     if (fresh <= code || size > MAX || !name.matches("[A-Za-z0-9][A-Za-z0-9._-]*") || sha.length() != 64) return null; if (fresh == have) return f;
     File part = new File(c.getCacheDir(), "nova.part"); h = open(BASE + name); MessageDigest d = MessageDigest.getInstance("SHA-256"); long got = 0; int last = -1;
     try { i = h.getInputStream(); FileOutputStream w = new FileOutputStream(part); try { while ((n = i.read(b)) > 0) { got += n; if (got > size) throw new IOException("velikost"); w.write(b, 0, n); d.update(b, 0, n); int k = (int) (got * 100 / size); if (p != null && k != last) p.at(version, last = k); } } finally { w.close(); }
@@ -50,7 +51,17 @@ final class Updater {
   /** Od Androidu 12 smí aplikace aktualizovat sama sebe bez ptaní, pokud už se jednou aktualizovala vlastními silami. */
   @SuppressWarnings("deprecation") static boolean silent(Context c) { try { return Build.VERSION.SDK_INT >= 31 && !mem(c).getBoolean("ptat", false) && c.getPackageName().equals(c.getPackageManager().getInstallerPackageName(c.getPackageName())); } catch (Exception e) { return false; } }
 
-  static void install(final Context x, final File f, final boolean quiet) {
+  static final String PAGE = "https://github.com/marek5721/zeroview/raw/main/";
+  /** Předá soubor instalátoru telefonu. Tahle cesta funguje i na Xiaomi, které instalaci „zevnitř" aplikace potichu zahodí. */
+  static boolean hand(Context c) {
+    try { c.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(ApkProvider.FILE, ApkProvider.TYPE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK)); return true; } catch (Exception e) { return false; }
+  }
+  /** Jméno souboru poslední verze, pro stažení v prohlížeči. */
+  static String name(Context c) { return mem(c).getString("soubor", ""); }
+
+  /** Vrací false, když instalaci nešlo ani otevřít. */
+  static boolean install(final Context x, final File f, final boolean quiet) {
+    if (!quiet && Build.VERSION.SDK_INT < 31) return f.exists() && hand(x);
     final Context c = x.getApplicationContext();
     new Thread() { @Override public void run() {
       PackageInstaller.Session s = null;
@@ -60,7 +71,7 @@ final class Updater {
         int id = pi.createSession(p); s = pi.openSession(id); OutputStream o = s.openWrite("zeroview", 0, f.length()); InputStream i = new FileInputStream(f); byte[] b = new byte[65536]; int n; while ((n = i.read(b)) > 0) o.write(b, 0, n); s.fsync(o); o.close(); i.close();
         Intent back = new Intent(c, Installed.class).putExtra("tise", quiet); int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? 0x02000000 /* MUTABLE */ : 0);
         s.commit(PendingIntent.getBroadcast(c, id, back, fl).getIntentSender());
-      } catch (Exception e) { if (s != null) s.abandon(); }
-    } }.start();
+      } catch (Exception e) { if (s != null) s.abandon(); if (!quiet) hand(c); }
+    } }.start(); return true;
   }
 }

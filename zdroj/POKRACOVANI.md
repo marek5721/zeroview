@@ -7,7 +7,11 @@ Uživatel je Marek, píše česky a tyká; odpovídej krátce a bez programátor
 4. `node scripts/make-release.js 1.0.1 vydani "Co je nového"` – vznikne vše pro kořen repozitáře včetně `latest.json`.
 5. Do `marek5721/zeroview` nahraj obsah `vydani/`, smaž soubory předchozí verze (`*-<stará>.zvu`, `*.apk`), aktualizuj odkaz na APK v `README.md` a složku `zdroj/`. GitHub drží starý `latest.json` až 5 minut.
 
-Jen Android: zkopíruj současný `latest.json` do `vydani/` a spusť `node scripts/make-release.js 1.1.1 vydani "Co je nového" android`. Android má vlastní číslo verze (naposledy 1.1.2), počítače jsou na 1.0.0.
+Jen Android: zkopíruj současný `latest.json` do `vydani/` a spusť `node scripts/make-release.js 1.1.1 vydani "Co je nového" android`. Android má vlastní číslo verze (naposledy 1.1.3), počítače jsou na 1.0.0.
+
+Marek chce změny pro Android sbírat a vydávat najednou, až řekne.
+
+Instalace aktualizace na Androidu do verze 11 jde přes `ApkProvider` a instalátor telefonu (jako ZeroDrop). PackageInstaller session ve verzích 1.0.0–1.1.2 na jeho Xiaomi (MIUI, Android 9) neudělala nic, nevracet.
 
 Kde co je: `src/decode.rs` formáty, `src/view.rs` okno, `src/update.rs` aktualizace, `src/setup.rs` instalace pro Windows, `android/` aplikace pro telefon (`Gallery` galerie, `Main` prohlížeč, `Base` mazání, sdílení a aktualizace; používá `zvdec` jako pomocný program), `native/zvheif.cc` HEIC/AVIF.
 Pozor: Wine padá v ověřování certifikátů, když chybí složka `AppData/LocalLow`; spouštěj ho přes `env -i`. `ZEROVIEW_CAS=1` vypíše dobu do zobrazení, `ZEROVIEW_URL=http://127.0.0.1:…/latest.json` přesměruje aktualizace na zkušební server.
