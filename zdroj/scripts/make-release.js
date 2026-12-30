@@ -6,9 +6,10 @@ const [ver, out, notes = '', ...only] = process.argv.slice(2);
 if (!/^\d+\.\d+\.\d+$/.test(ver || '')) { console.error('Chybí číslo verze.'); process.exit(1); }
 const want = (p) => !only.length || only.includes(p);
 const key = fs.readFileSync(path.join(root, 'klic', 'podpisovy-klic-SOUKROMY.pem'), 'utf8');
-// vydává-li se jen Android, zůstane v latest.json verze pro počítače, jak byla (soubor předem zkopíruj do výstupu)
-const old = path.join(out, 'latest.json'), onlyAndroid = only.length === 1 && only[0] === 'android' && fs.existsSync(old);
-const T = path.join(root, 'target'), info = onlyAndroid ? JSON.parse(fs.readFileSync(old, 'utf8')) : { version: ver, notes }, sh = (c, a, o = {}) => execFileSync(c, a, { stdio: ['ignore', 'inherit', 'inherit'], ...o });
+// co se teď nevydává, zůstane v latest.json, jak bylo (současný soubor předem zkopíruj do výstupu)
+const old = path.join(out, 'latest.json'), desktop = want('win') || want('linux');
+if (desktop && !(want('win') && want('linux'))) { console.error('Windows a Linux mají společné číslo verze, vydávej je spolu.'); process.exit(1); }
+const T = path.join(root, 'target'), info = { ...(fs.existsSync(old) ? JSON.parse(fs.readFileSync(old, 'utf8')) : {}), ...(desktop ? { version: ver, notes } : {}) }, sh = (c, a, o = {}) => execFileSync(c, a, { stdio: ['ignore', 'inherit', 'inherit'], ...o });
 fs.mkdirSync(out, { recursive: true });
 const lic = path.join('/tmp', 'zv-licence.txt'); sh('python3', [path.join(__dirname, 'licence.py'), lic]);
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');

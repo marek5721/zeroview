@@ -109,3 +109,28 @@ pub fn message(lines: &[(&str, f64, u32)], w: u32, h: u32) -> Option<Picture> {
     s += "</svg>";
     build(&s, move || db).ok()?.render(1.0, 0.0, 0.0, w, h)
 }
+
+/// Tlačítko na úvodní obrazovce: x, y, šířka, výška. `f` je velikost písma.
+pub fn button(w: u32, h: u32, f: f64) -> (f64, f64, f64, f64) {
+    let bw = (f * 14.0).min(w as f64 * 0.9);
+    ((w as f64 - bw) / 2.0, h as f64 / 2.0 + f * 0.6, bw, f * 2.4)
+}
+/// Úvodní obrazovka bez obrázku.
+pub fn start(version: &str, label: &str, state: &str, hover: bool, w: u32, h: u32, f: f64) -> Option<Picture> {
+    let mut db = usvg::fontdb::Database::new();
+    db.load_font_data(FONT.to_vec());
+    let name = db.faces().next()?.families.first()?.0.clone();
+    let (bx, by, bw, bh) = button(w, h, f);
+    let mid = h as f64 / 2.0;
+    let text = |t: &str, y: f64, size: f64, col: &str| {
+        let size = size.min(w as f64 * 0.94 / (t.chars().count().max(1) as f64 * 0.56));
+        format!("<text x=\"{}\" y=\"{y}\" text-anchor=\"middle\" font-family=\"{name}\" font-size=\"{size}\" fill=\"{col}\">{}</text>", w as f64 / 2.0, t.replace('&', "&amp;").replace('<', "&lt;"))
+    };
+    let on = !label.is_empty();
+    let s = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\"><rect width=\"100%\" height=\"100%\" fill=\"#{:06x}\"/>{}{}{}{}{}</svg>", crate::picture::BACK,
+        text("Obrázek otevřeš dvojklikem, nebo ho sem přetáhni.", mid - f * 2.6, f, "#e8e8ea"), text(&format!("ZeroView {version}"), mid - f, f * 0.75, "#8c8c92"),
+        if on { format!("<rect x=\"{bx}\" y=\"{by}\" width=\"{bw}\" height=\"{bh}\" rx=\"{}\" fill=\"{}\"/>", bh / 2.0, if hover { "#ff9678" } else { "#ff7a59" }) } else { String::new() },
+        if on { text(label, by + bh * 0.5 + f * 0.3, f * 0.85, "#18181a") } else { String::new() },
+        if state.is_empty() { String::new() } else { text(state, if on { by + bh + f * 1.6 } else { by + bh * 0.65 }, f * 0.75, "#b4b4bc") });
+    build(&s, move || db).ok()?.render(1.0, 0.0, 0.0, w, h)
+}

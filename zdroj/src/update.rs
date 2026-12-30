@@ -99,12 +99,18 @@ fn agent(roots: ureq::tls::RootCerts) -> ureq::Agent {
 }
 fn safe(u: &str) -> bool { u.starts_with("https://") || u.starts_with("http://127.0.0.1:") }
 /// Nejdřív s certifikáty uvnitř programu; když spojení kontroluje antivirus vlastním certifikátem, pak s těmi ze systému.
-pub fn get(url: &str, max: u64) -> Option<Vec<u8>> {
+pub fn get(url: &str, max: u64) -> Option<Vec<u8>> { fetch(url, max, &mut |_| {}) }
+fn fetch(url: &str, max: u64, got: &mut dyn FnMut(u64)) -> Option<Vec<u8>> {
+    use std::io::Read;
     use ureq::tls::RootCerts;
     if !safe(url) { return None; }
     for roots in [RootCerts::WebPki, RootCerts::PlatformVerifier] {
         match agent(roots).get(url).header("Cache-Control", "no-cache").call() {
-            Ok(mut r) => return r.body_mut().with_config().limit(max).read_to_vec().ok(),
+            Ok(mut r) => {
+                let mut body = r.body_mut().with_config().limit(max).reader();
+                let (mut out, mut b) = (Vec::new(), vec![0u8; 1 << 16]);
+                loop { match body.read(&mut b) { Ok(0) => return Some(out), Ok(n) => { out.extend_from_slice(&b[..n]); got(out.len() as u64); } Err(_) => return None } }
+            }
             Err(ureq::Error::StatusCode(_) | ureq::Error::HostNotFound | ureq::Error::ConnectionFailed | ureq::Error::Timeout(_)) => return None,
             Err(_) => {}
         }
@@ -140,36 +146,55 @@ impl Lock {
 }
 impl Drop for Lock { fn drop(&mut self) { let _ = std::fs::remove_file(&self.0); } }
 
-/// Zkontroluje a připraví novou verzi. Bez internetu mlčí.
-pub fn background(force: bool) -> Option<String> {
-    target_dir()?;
-    let dir = data_dir()?;
+/// Jak dopadla kontrola.
+pub enum Outcome { Ready(String), Newest, Offline, Bad(String), Failed, NotInstalled }
+
+/// Zkontroluje a připraví novou verzi na pozadí. Bez internetu mlčí.
+pub fn background(force: bool) -> Option<String> { match check(force, &mut |_, _| {}) { Outcome::Ready(v) => Some(v), _ => None } }
+
+/// `force` = hned, bez ohledu na čas poslední kontroly. `step` hlásí stahovanou verzi a procenta.
+pub fn check(force: bool, step: &mut dyn FnMut(&str, u32)) -> Outcome {
+    let (Some(_), Some(dir)) = (target_dir(), data_dir()) else { return Outcome::NotInstalled };
+    // kontrola na pozadí i druhé okno smí napřed dodělat svoje
+    let mut lock = Lock::take(&dir);
+    if force { for _ in 0..240 { if lock.is_some() { break; } std::thread::sleep(Duration::from_millis(250)); lock = Lock::take(&dir); } }
+    let Some(_lock) = lock else { return Outcome::Failed };
+    if let Some((_, v)) = ready() { return Outcome::Ready(v); }
     let s = state();
-    if ready().is_some() { return None; }
-    if !force && now().saturating_sub(s["kontrola"].as_u64().unwrap_or(0)) < EVERY { return None; }
-    let _lock = Lock::take(&dir)?;
-    change(|s| s["kontrola"] = json!(now()));
+    if !force && now().saturating_sub(s["kontrola"].as_u64().unwrap_or(0)) < EVERY { return Outcome::Newest; }
     let url = std::env::var("ZEROVIEW_URL").ok().filter(|u| safe(u)).unwrap_or(URL.into());
-    let info: Value = serde_json::from_slice(&get(&url, 100_000)?).ok()?;
-    let v = info["version"].as_str().filter(|v| parse(v).is_some())?.to_string();
-    if !newer(&v, VERSION) || s["vadna"].as_str() == Some(&v) { return None; }
-    let p = &info[PLATFORM];
+    let Some(text) = get(&url, 100_000) else { return Outcome::Offline };
+    change(|s| s["kontrola"] = json!(now()));
+    let info: Value = serde_json::from_slice(&text).unwrap_or(Value::Null);
+    let Some(v) = info["version"].as_str().filter(|v| parse(v).is_some()).map(str::to_string) else { return Outcome::Failed };
+    if !newer(&v, VERSION) { return Outcome::Newest; }
+    if s["vadna"].as_str() == Some(&v) { return Outcome::Bad(v); }
+    match prepare(&dir, &url, &info[PLATFORM], &v, step) { Some(true) => Outcome::Ready(v), Some(false) => Outcome::Bad(v), None => Outcome::Failed }
+}
+/// Stáhne, ověří a vyzkouší. Some(false) = na tomhle počítači nová verze nefunguje.
+fn prepare(dir: &Path, url: &str, p: &Value, v: &str, step: &mut dyn FnMut(&str, u32)) -> Option<bool> {
     let (sha, sig, size) = (p["sha256"].as_str()?, p["sig"].as_str()?, p["size"].as_u64()?);
-    if size > MAX_SIZE { return None; }
-    let data = get(&beside(&url, p["file"].as_str()?)?, size + 1)?;
-    if data.len() as u64 != size || !verify(&v, sha, sig, &data) { return None; }
+    if size == 0 || size > MAX_SIZE { return None; }
+    let mut last = 0;
+    let data = fetch(&beside(url, p["file"].as_str()?)?, size + 1, &mut |n| { let k = (n * 100 / size).min(100) as u32; if k != last { last = k; step(v, k); } })?;
+    if data.len() as u64 != size || !verify(v, sha, sig, &data) { return None; }
     let (part, new) = (dir.join("nova.part"), dir.join("nova"));
     let _ = std::fs::remove_dir_all(&part);
     let _ = std::fs::remove_dir_all(&new);
     pack::write_all(&pack::unpack(&data)?, &part).ok()?;
-    let good = std::fs::read_to_string(part.join("VERZE")).is_ok_and(|t| t.trim() == v) && try_out(&part.join(pack::EXE));
-    if !good {
+    if !(std::fs::read_to_string(part.join("VERZE")).is_ok_and(|t| t.trim() == v) && try_out(&part.join(pack::EXE))) {
         let _ = std::fs::remove_dir_all(&part);
         change(|s| s["vadna"] = json!(v)); // tady nefunguje, počká se na další
-        return None;
+        return Some(false);
     }
     std::fs::rename(&part, &new).ok()?;
-    Some(v)
+    Some(true)
+}
+/// Program, který se má po výměně spustit znovu.
+pub fn program() -> Option<PathBuf> {
+    #[cfg(not(windows))]
+    if let Some(p) = target_dir().map(|d| d.join(pack::EXE)).filter(|p| p.exists()) { return Some(p); }
+    exe_dir().map(|d| d.join(pack::EXE))
 }
 /// Spustí novou verzi naprázdno: otevře si v paměti pár zkušebních obrázků.
 fn try_out(exe: &Path) -> bool {

@@ -1,17 +1,17 @@
 {
- "version": "1.0.0",
- "notes": "První verze.",
+ "version": "1.0.1",
+ "notes": "Tlačítko Zkontrolovat aktualizace.",
  "windows": {
-  "file": "ZeroView-windows-1.0.0.zvu",
-  "sha256": "334d68b3144c4a0198b4e6f4e6fa0be20c531f8ab94b449e7fe7399458d75c1b",
-  "size": 8753425,
-  "sig": "21414809c23e3be4037ec9ad34b130176c0ca8d3e3fe02af69a69c2fed426eca1934686c8ac163eb270e2202c1e09722b01cce0ed875f8b0426cba86b5e0780a"
+  "file": "ZeroView-windows-1.0.1.zvu",
+  "sha256": "ca22df746d4377429310e7dcc4d7826078e76041480706330c19932a10e74b78",
+  "size": 8761166,
+  "sig": "7d4861b3a938ff5310806e004f8163539f2e9a3286424464c5a167750bf8ad21d1a0af4b80be04c4b745091d42748b83df4626cbba43dc680268dc1a407b3606"
  },
  "linux": {
-  "file": "ZeroView-linux-1.0.0.zvu",
-  "sha256": "ab8fb236589ce4c64a0466d34b348a4574e42ac086ab37f06a12a8263c4112c5",
-  "size": 9010779,
-  "sig": "4a20e59a037404e93ec5512fbecfb036f2347edefef93d427298dfeba5008432e7976a145926771dce66fd3a5e5b2bead2725d3ea6e1360730aeb106bddf090e"
+  "file": "ZeroView-linux-1.0.1.zvu",
+  "sha256": "033ff219e4e23d606cfef96732b52ce4c7ed1bf7b116826f46ef8b05334b3105",
+  "size": 9020694,
+  "sig": "17ca6cc9878be113e0cf0ac1875442e3dc44b615f67fc5134c2fb6578c3bb0f0818496511a9561faea8fd176f2c6857dfc00fdd2e348ffb4819a3a464e237908"
  },
  "android": {
   "version": "1.1.3",

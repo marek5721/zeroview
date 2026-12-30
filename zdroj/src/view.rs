@@ -1,5 +1,5 @@
 //! Okno s obrázkem.
-use crate::{decode::{self, Frame, Kind, Loaded}, misc, picture::{Picture, Scaler, BACK}, svg, Error, VERSION};
+use crate::{decode::{self, Frame, Kind, Loaded}, misc, picture::{Picture, Scaler, BACK}, svg, update::{self, Outcome}, Error, VERSION};
 use std::collections::VecDeque;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
@@ -17,7 +17,10 @@ use winit::window::{CursorIcon, Icon, Theme, Window, WindowId};
 // ---------------------------------------------------------------- čtení na pozadí
 
 type Shot = (f64, f64, f64, u32, u32); // měřítko, posun, velikost výřezu
-enum Done { File(PathBuf, crate::Result<Loaded>), Detail(Arc<svg::Svg>, Shot, Option<Picture>) }
+enum Done { File(PathBuf, crate::Result<Loaded>), Detail(Arc<svg::Svg>, Shot, Option<Picture>), Update(String, Next) }
+/// Co udělá tlačítko na úvodní obrazovce.
+#[derive(Clone, Copy, PartialEq)]
+enum Next { Check, Busy, Restart }
 #[derive(Default)]
 struct Jobs { want: Option<PathBuf>, ahead: VecDeque<PathBuf>, detail: Option<(Arc<svg::Svg>, Shot)>, busy: Vec<PathBuf>, done: Vec<Done>, quit: bool }
 #[derive(Default)]
@@ -62,6 +65,10 @@ impl Loader {
         let _ = self.ready.wait_timeout_while(j, limit, |j| j.done.is_empty());
     }
     fn ask(&self, f: impl FnOnce(&mut Jobs)) { f(&mut self.jobs.lock().unwrap()); self.work.notify_all(); }
+    fn tell(&self, text: String, next: Next) {
+        self.jobs.lock().unwrap().done.push(Done::Update(text, next));
+        if let Some(w) = &*self.wake.lock().unwrap() { let _ = w.send_event(()); }
+    }
     fn take(&self) -> Vec<Done> { std::mem::take(&mut self.jobs.lock().unwrap().done) }
 }
 
@@ -99,6 +106,8 @@ pub struct App {
     measured: bool,
     on_shown: Option<Box<dyn FnOnce()>>,
     pub failed: bool,
+    news: (String, Next),
+    restart: bool,
 }
 
 struct Place { scale: f64, left: f64, top: f64, w: f64, h: f64 }
@@ -186,12 +195,45 @@ impl App {
                     self.keep(p, l);
                     if let Some(c) = cur { self.keep(c.0, c.1); }
                 },
+                Done::Update(t, n) => { self.news = (t, n); self.cursor(); self.redraw(); }
                 Done::Detail(s, shot, pic) => if let Some(sh) = &mut self.shown {
                     if sh.svg.as_ref().is_some_and(|x| Arc::ptr_eq(x, &s)) {
                         if sh.asked == Some(shot) { sh.asked = None; }
                         if let Some(p) = pic { sh.detail = Some((shot, p)); self.redraw(); }
                     }
                 },
+            }
+        }
+    }
+
+    // ---- aktualizace z úvodní obrazovky
+    fn on_button(&self) -> bool {
+        let Some(w) = &self.win else { return false };
+        if self.path.is_some() || self.news.1 == Next::Busy || !self.inside { return false; }
+        let z = w.w.inner_size();
+        let (x, y, bw, bh) = svg::button(z.width, z.height, 20.0 * self.sf);
+        self.mouse.0 >= x && self.mouse.0 < x + bw && self.mouse.1 >= y && self.mouse.1 < y + bh
+    }
+    fn press_button(&mut self, el: &ActiveEventLoop) {
+        match self.news.1 {
+            Next::Busy => {}
+            Next::Restart => { self.restart = true; el.exit(); }
+            Next::Check => {
+                self.news = ("Kontroluji…".into(), Next::Busy);
+                self.cursor();
+                self.redraw();
+                let l = self.loader.clone();
+                std::thread::spawn(move || {
+                    let r = decode::guard(|| Ok(update::check(true, &mut |v, k| l.tell(if k < 100 { format!("Stahuji verzi {v}… {k} %") } else { format!("Zkouším verzi {v}…") }, Next::Busy)))).unwrap_or(Outcome::Failed);
+                    match r {
+                        Outcome::Ready(v) => l.tell(format!("Verze {v} je připravená."), Next::Restart),
+                        Outcome::Newest => l.tell("Máš nejnovější verzi.".into(), Next::Check),
+                        Outcome::Offline => l.tell("Nejde se připojit, zkontroluj internet.".into(), Next::Check),
+                        Outcome::Bad(v) => l.tell(format!("Verze {v} na tomhle počítači nefunguje, počká se na další."), Next::Check),
+                        Outcome::NotInstalled => l.tell("Aktualizovat jde jen nainstalovaný ZeroView.".into(), Next::Check),
+                        Outcome::Failed => l.tell("Aktualizace se nepovedla, zkus to za chvíli znovu.".into(), Next::Check),
+                    }
+                });
             }
         }
     }
@@ -230,7 +272,7 @@ impl App {
     fn cursor(&self) {
         let Some(w) = &self.win else { return };
         let big = self.zoom.is_some();
-        w.w.set_cursor(if self.edge() != 0 { CursorIcon::Pointer } else if big { if self.press.is_some() { CursorIcon::Grabbing } else { CursorIcon::Grab } } else { CursorIcon::Default });
+        w.w.set_cursor(if self.edge() != 0 || self.on_button() { CursorIcon::Pointer } else if big { if self.press.is_some() { CursorIcon::Grabbing } else { CursorIcon::Grab } } else { CursorIcon::Default });
     }
 
     fn zoom_by(&mut self, notches: f64) {
@@ -306,7 +348,7 @@ impl App {
                     let name = self.path.as_ref().and_then(|p| p.file_name()).map(|n| shorten(&n.to_string_lossy(), 60)).unwrap_or_default();
                     svg::message(&[(e.text(), f, 0xe8e8ea), (&name, f * 0.75, 0x8c8c92)], z.width, z.height)
                 }
-                None => svg::message(&[("Obrázek otevřeš dvojklikem, nebo ho sem přetáhni.", f, 0xe8e8ea), (&format!("ZeroView {VERSION}"), f * 0.75, 0x8c8c92)], z.width, z.height),
+                None => svg::start(VERSION, match self.news.1 { Next::Check => "Zkontrolovat aktualizace", Next::Restart => "Restartovat a aktualizovat", Next::Busy => "" }, &self.news.0, self.on_button(), z.width, z.height, f),
             }
         } else { None };
 
@@ -458,6 +500,7 @@ impl ApplicationHandler<()> for App {
             WindowEvent::DroppedFile(p) => { self.listed = None; self.dir = 0; self.open(p); }
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => match event.logical_key {
                 Key::Named(NamedKey::Escape) => el.exit(),
+                Key::Named(NamedKey::Enter) if self.path.is_none() && !event.repeat => self.press_button(el),
                 Key::Named(NamedKey::ArrowRight | NamedKey::PageDown) => self.step(1),
                 Key::Named(NamedKey::ArrowLeft | NamedKey::PageUp) => self.step(-1),
                 _ => {}
@@ -472,6 +515,7 @@ impl ApplicationHandler<()> for App {
             WindowEvent::CursorLeft { .. } => { let had = self.edge(); self.inside = false; if had != 0 { self.redraw(); } }
             WindowEvent::CursorMoved { position, .. } => {
                 let before = self.edge();
+                let lit = self.on_button();
                 let old = self.mouse;
                 self.mouse = (position.x, position.y);
                 self.inside = true;
@@ -488,14 +532,14 @@ impl ApplicationHandler<()> for App {
                         }
                     }
                 }
-                if self.edge() != before { self.redraw(); }
+                if self.edge() != before || self.on_button() != lit { self.redraw(); }
                 self.cursor();
             }
             WindowEvent::MouseInput { state, button, .. } => match (button, state) {
                 (MouseButton::Left, ElementState::Pressed) => { self.press = Some((self.mouse.0, self.mouse.1, false)); self.cursor(); }
                 (MouseButton::Left, ElementState::Released) => {
                     let e = self.edge();
-                    if self.press.take().is_some_and(|p| !p.2) && e != 0 { self.step(e); }
+                    if self.press.take().is_some_and(|p| !p.2) { if self.on_button() { self.press_button(el); } else if e != 0 { self.step(e); } }
                     self.cursor();
                     self.redraw();
                 }
@@ -508,16 +552,16 @@ impl ApplicationHandler<()> for App {
     }
 }
 
-/// Otevře okno a vrátí se, až ho uživatel zavře. `on_shown` se zavolá, jakmile je obrázek vidět.
-pub fn run(path: Option<PathBuf>, started: Instant, on_shown: Box<dyn FnOnce()>) -> Result<(), String> {
+/// Otevře okno a vrátí se, až ho uživatel zavře (true = chce restart do nové verze). `on_shown` se zavolá, jakmile je obrázek vidět.
+pub fn run(path: Option<PathBuf>, started: Instant, on_shown: Box<dyn FnOnce()>) -> Result<bool, String> {
     let loader = Loader::start(path.clone());
     let el = EventLoop::<()>::with_user_event().build().map_err(|e| e.to_string())?;
     *loader.wake.lock().unwrap() = Some(el.create_proxy());
     let mut app = App {
         waiting: path.is_some(), path, dir: 0, list: Vec::new(), listed: None, cache: Vec::new(), shown: None, error: None, zoom: None, mid: (0.0, 0.0), mouse: (0.0, 0.0),
-        inside: false, press: None, wheel: 0.0, scaler: Scaler::default(), buf: Vec::new(), buf_key: None, win: None, sf: 1.0, started, measured: false, on_shown: Some(on_shown), failed: false, loader,
+        inside: false, press: None, wheel: 0.0, scaler: Scaler::default(), buf: Vec::new(), buf_key: None, win: None, sf: 1.0, started, measured: false, on_shown: Some(on_shown), failed: false, news: (String::new(), Next::Check), restart: false, loader,
     };
     let r = el.run_app(&mut app).map_err(|e| e.to_string());
     app.loader.ask(|j| j.quit = true);
-    r
+    r.map(|_| app.restart)
 }

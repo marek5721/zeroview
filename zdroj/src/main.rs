@@ -48,6 +48,11 @@ fn main() {
             let _ = tx.send(());
         });
     }));
+    if r == Ok(true) {
+        update::apply();
+        if let Some(p) = update::program() { let _ = std::process::Command::new(p).spawn(); }
+        return;
+    }
     if let Err(_e) = r {
         #[cfg(not(windows))]
         eprintln!("ZeroView: okno se nepodařilo otevřít ({_e})");

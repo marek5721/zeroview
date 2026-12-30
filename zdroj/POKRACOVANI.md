@@ -3,11 +3,11 @@ Uživatel je Marek, píše česky a tyká; odpovídej krátce a bez programátor
 
 1. Obnov složku `klic/` ze zálohy (soukromá, nikdy na GitHub): `podpisovy-klic-SOUKROMY.pem` (Windows, Linux), `android-SOUKROMY.p12` + `android-heslo-SOUKROME.txt`.
 2. `scripts/priprava.sh` – nástroje a knihovny (Ubuntu 24.04).
-3. Zvyš `version` v `Cargo.toml`, pak `for T in win linux android; do T=$T scripts/build.sh; done`
-4. `node scripts/make-release.js 1.0.1 vydani "Co je nového"` – vznikne vše pro kořen repozitáře včetně `latest.json`.
+3. Zkopíruj současný `latest.json` do `vydani/`, ať v něm zůstane Android. Zvyš `version` v `Cargo.toml`, pak `for T in win linux android; do T=$T scripts/build.sh; done`
+4. `node scripts/make-release.js 1.0.1 vydani "Co je nového" win linux` – vznikne vše pro kořen repozitáře včetně `latest.json`.
 5. Do `marek5721/zeroview` nahraj obsah `vydani/`, smaž soubory předchozí verze (`*-<stará>.zvu`, `*.apk`), aktualizuj odkaz na APK v `README.md` a složku `zdroj/`. GitHub drží starý `latest.json` až 5 minut.
 
-Jen Android: zkopíruj současný `latest.json` do `vydani/` a spusť `node scripts/make-release.js 1.1.1 vydani "Co je nového" android`. Android má vlastní číslo verze (naposledy 1.1.3), počítače jsou na 1.0.0.
+Jen Android: zkopíruj současný `latest.json` do `vydani/` a spusť `node scripts/make-release.js 1.1.1 vydani "Co je nového" android`. Android má vlastní číslo verze (naposledy 1.1.3), počítače jsou na 1.0.1 (tlačítko Zkontrolovat aktualizace na úvodní obrazovce, `App::press_button`).
 
 Marek chce změny pro Android sbírat a vydávat najednou, až řekne.
 
